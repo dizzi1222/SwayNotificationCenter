@@ -201,6 +201,48 @@ namespace SwayNotificationCenter {
                                               scroll_animation_value_cb,
                                               scroll_animation_done_cb);
             list_box.draw.connect (list_box_draw_cb);
+            // La rueda sobre un slider la consume el Gtk.Scale (ajusta el volumen);
+            // la que llega sin consumir (márgenes del panel, etiquetas, título)
+            // desplaza la lista de notificaciones.
+            this.scroll_event.connect ((_widget, event) => scroll_event_cb (event));
+        }
+
+        /// Reenvía al listado la rueda que ningún widget del panel consumió.
+        /// @param event Evento de rueda recibido por la ventana
+        /// @return `true` si la lista se desplazó (evento manejado)
+        private bool scroll_event_cb (Gdk.EventScroll event) {
+            unowned Gtk.Adjustment adjustment = scrolled_window.vadjustment;
+            if (adjustment.get_upper () - adjustment.get_page_size () <= 0) {
+                return false; // No hay notificaciones que desplazar
+            }
+
+            // Delega en el ScrolledWindow para heredar su scroll suave y el natural
+            if (scrolled_window.scroll_event (event)) {
+                return true;
+            }
+
+            // Fallback por si el ScrolledWindow no reconoce el evento reenviado:
+            // mismo paso que GTK 3 para eventos discretos (~10% de la página)
+            double delta = 0;
+            Gdk.ScrollDirection direction;
+            if (event.get_scroll_direction (out direction)) {
+                if (direction == Gdk.ScrollDirection.UP) {
+                    delta = -1;
+                } else if (direction == Gdk.ScrollDirection.DOWN) {
+                    delta = 1;
+                }
+            } else {
+                double delta_x, delta_y;
+                if (event.get_scroll_deltas (out delta_x, out delta_y)) {
+                    delta = delta_y;
+                }
+            }
+            if (delta == 0) {
+                return false;
+            }
+            adjustment.set_value (
+                adjustment.get_value () + delta * adjustment.get_page_size () * 0.1);
+            return true;
         }
 
         void fade_animation_value_cb (double progress) {

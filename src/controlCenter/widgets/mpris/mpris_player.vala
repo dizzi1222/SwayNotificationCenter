@@ -42,10 +42,14 @@ namespace SwayNotificationCenter.Widgets.Mpris {
         private Granite.Drawing.BufferSurface ? blurred_cover_surface = null;
 
         private unowned Config mpris_config;
+        // Cover = DesktopEntry icon; the album art only fills the blurred background
+        private bool app_icon_cover = false;
 
-        public MprisPlayer (MprisSource source, Config mpris_config) {
+        public MprisPlayer (MprisSource source, Config mpris_config,
+                            bool app_icon_cover = false) {
             Object (source: source);
             this.mpris_config = mpris_config;
+            this.app_icon_cover = app_icon_cover;
 
             source.properties_changed.connect (properties_changed);
 
@@ -182,6 +186,8 @@ namespace SwayNotificationCenter.Widgets.Mpris {
                 switch (key) {
                     case "DesktopEntry":
                         update_desktop_entry ();
+                        // With app-icon-cover the cover is the DesktopEntry icon
+                        if (app_icon_cover) update_album_art.begin (metadata);
                         break;
                     case "PlaybackStatus":
                     case "CanPause":
@@ -316,8 +322,13 @@ namespace SwayNotificationCenter.Widgets.Mpris {
         private async void update_album_art (HashTable<string, Variant> metadata) {
             if ("mpris:artUrl" in metadata) {
                 string url = metadata["mpris:artUrl"].get_string ();
-                if (url == prev_art_url) return;
-                prev_art_url = url;
+                // With app-icon-cover the cover also changes with the DesktopEntry
+                string art_key = url;
+                if (app_icon_cover && desktop_entry is DesktopAppInfo) {
+                    art_key = "%s|%s".printf (url, desktop_entry.get_id () ?? "");
+                }
+                if (art_key == prev_art_url) return;
+                prev_art_url = art_key;
 
                 int scale = get_style_context ().get_scale ();
 
@@ -355,6 +366,12 @@ namespace SwayNotificationCenter.Widgets.Mpris {
                                                                          mpris_config.image_size,
                                                                          mpris_config.image_size);
                     this.blurred_cover_surface = null;
+                    // app-icon-cover: the art stays as the blurred background
+                    if (app_icon_cover && set_cover_from_app_icon ()) {
+                        surface.finish ();
+                        this.queue_draw ();
+                        return;
+                    }
                     surface = Functions.round_surface (surface,
                                                        mpris_config.image_size,
                                                        mpris_config.image_size,
@@ -382,15 +399,12 @@ namespace SwayNotificationCenter.Widgets.Mpris {
             }
             Gtk.IconInfo ? icon_info = null;
             if (icon != null) {
-                album_art.set_from_gicon (icon, Gtk.IconSize.INVALID);
                 icon_info = Gtk.IconTheme.get_default ().lookup_by_gicon (icon,
                                                                           mpris_config.image_size,
                                                                           Gtk.IconLookupFlags.USE_BUILTIN);
             } else {
                 // Default icon
                 string icon_name = "audio-x-generic-symbolic";
-                album_art.set_from_icon_name (icon_name,
-                                              Gtk.IconSize.INVALID);
                 icon_info = Gtk.IconTheme.get_default ().lookup_icon (icon_name,
                                                                       mpris_config.image_size,
                                                                       Gtk.IconLookupFlags.USE_BUILTIN);
@@ -399,10 +413,39 @@ namespace SwayNotificationCenter.Widgets.Mpris {
             if (icon_info != null) {
                 try {
                     this.album_art_pixbuf = icon_info.load_icon ();
+                    // Se pinta desde un pixbuf ya escalado: set_from_gicon con
+                    // Gtk.IconSize.INVALID dibuja el icono a su tamaño natural
+                    // (512 px), y eso estira todo el panel.
+                    album_art.set_from_pixbuf (scaled_app_icon (this.album_art_pixbuf));
                 } catch (Error e) {
                     warning ("Could not load icon: %s", e.message);
                 }
             }
+        }
+
+        /** Escala un icono a image-size, multiplicado por la escala de la pantalla. */
+        private Gdk.Pixbuf scaled_app_icon (Gdk.Pixbuf pixbuf) {
+            int scale = get_style_context ().get_scale ();
+            if (scale <= 0) scale = 1;
+            int px = mpris_config.image_size > 0 ? mpris_config.image_size : 96;
+            return pixbuf.scale_simple (px * scale, px * scale,
+                                        Gdk.InterpType.BILINEAR);
+        }
+
+        /** Shows the DesktopEntry icon as the cover. False when there is no icon. */
+        private bool set_cover_from_app_icon () {
+            if (!(desktop_entry is DesktopAppInfo)) return false;
+            Icon ? icon = desktop_entry.get_icon ();
+            if (icon == null) return false;
+            try {
+                Gtk.IconInfo info = Gtk.IconTheme.get_default ().lookup_by_gicon (
+                    icon, mpris_config.image_size, Gtk.IconLookupFlags.USE_BUILTIN);
+                album_art.set_from_pixbuf (scaled_app_icon (info.load_icon ()));
+            } catch (Error e) {
+                warning ("Could not load app icon cover: %s", e.message);
+                return false;
+            }
+            return true;
         }
 
         private void update_button_shuffle (HashTable<string, Variant> metadata) {

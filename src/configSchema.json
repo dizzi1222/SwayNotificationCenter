@@ -420,6 +420,14 @@
           "type": "boolean",
           "description": "Appy the artwork as the MPRIS background and blur it",
           "default": true
+        },
+        "app-icon-cover": {
+          "type": "array",
+          "description": "Players (regex on the bus name) whose cover shows the app icon from DesktopEntry. Their artwork is only used for the blurred background.",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       }
     },

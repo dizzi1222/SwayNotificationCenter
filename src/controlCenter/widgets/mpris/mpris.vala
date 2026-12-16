@@ -4,6 +4,7 @@ namespace SwayNotificationCenter.Widgets.Mpris {
         int image_radius;
         bool blur;
         string[] blacklist;
+        string[] app_icon_cover;
     }
 
     public class Mpris : BaseWidget {
@@ -111,6 +112,20 @@ namespace SwayNotificationCenter.Widgets.Mpris {
                         mpris_config.blacklist[i] = blacklist.get_string_element (i);
                     }
                 }
+
+                // Players whose cover is the app icon (DesktopEntry); their album
+                // art only fills the blurred background
+                Json.Array ? app_icon_cover = get_prop_array (config, "app-icon-cover");
+                if (app_icon_cover != null) {
+                    mpris_config.app_icon_cover = new string[app_icon_cover.get_length ()];
+                    for (int i = 0; i < app_icon_cover.get_length (); i++) {
+                        if (app_icon_cover.get_element (i).get_node_type () != Json.NodeType.VALUE) {
+                            warning ("app-icon-cover entries should be strings");
+                            continue;
+                        }
+                        mpris_config.app_icon_cover[i] = app_icon_cover.get_string_element (i);
+                    }
+                }
             }
 
             hide ();
@@ -161,15 +176,12 @@ namespace SwayNotificationCenter.Widgets.Mpris {
         }
 
         private bool check_player_exists (string name) {
-            foreach (string name_check in players.get_keys_as_array ()) {
-                if (name_check.has_prefix (name)
-                    || name.has_prefix (name_check)) return true;
-            }
-            return false;
+            return players.contains (name);
         }
 
         private void add_player (string name, MprisSource source) {
-            MprisPlayer player = new MprisPlayer (source, mpris_config);
+            MprisPlayer player = new MprisPlayer (source, mpris_config,
+                                                  matches_any (mpris_config.app_icon_cover, name));
             player.get_style_context ().add_class ("%s-player".printf (css_class_name));
             carousel.prepend (player);
             players.set (name, player);
@@ -211,6 +223,16 @@ namespace SwayNotificationCenter.Widgets.Mpris {
             int position = ((int) carousel.position + delta).clamp (
                 0, children_length - 1);
             carousel.scroll_to (children.nth_data (position));
+        }
+
+        private static bool matches_any (string[] patterns, string name) {
+            foreach (string pattern in patterns) {
+                if (pattern == null || pattern.length == 0) continue;
+                if (GLib.Regex.match_simple (pattern, name, GLib.RegexCompileFlags.JAVASCRIPT_COMPAT, 0)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private bool is_blacklisted (string name) {
