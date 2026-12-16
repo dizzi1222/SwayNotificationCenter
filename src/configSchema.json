@@ -436,6 +436,12 @@
       "description": "A widget to add a grid of buttons that execute shell commands",
       "additionalProperties": false,
       "properties": {
+        "buttons-per-row": {
+          "type": "integer",
+          "description": "Maximum number of buttons per row in the grid",
+          "minimum": 1,
+          "default": 4
+        },
         "actions": {
           "type": "array",
           "description": "A list of actions containing a label and a command",

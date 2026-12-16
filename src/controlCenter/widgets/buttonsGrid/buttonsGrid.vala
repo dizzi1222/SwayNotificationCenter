@@ -23,6 +23,18 @@ namespace SwayNotificationCenter.Widgets {
 
             Gtk.FlowBox container = new Gtk.FlowBox ();
             container.set_selection_mode (Gtk.SelectionMode.NONE);
+
+            // buttons-per-row: limits how many buttons per row in the FlowBox
+            if (config != null) {
+                Json.Node ? bpr = config.get_member ("buttons-per-row");
+                if (bpr != null && bpr.get_node_type () == Json.NodeType.VALUE) {
+                    int per_row = (int) bpr.get_int ();
+                    if (per_row > 0) {
+                        container.set_max_children_per_line (per_row);
+                    }
+                }
+            }
+
             pack_start (container, true, true, 0);
 
             // add action to container
